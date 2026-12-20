@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Powder Watch 3D</title>
+<meta name="description" content="Live snowfall, forecasts and snow conditions on a 3D map of Wasatch and Cascade ski areas.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b1522;--bg2:#101d2e;--bg3:#16273c;--line:#22364f;--ink:#eef4fb;--mute:#9db1c7;--ice:#7fd3ff;--pow:#ff6b9a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,Segoe UI,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:Outfit,Inter,system-ui,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--ice);outline-offset:2px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:12px 18px;background:var(--bg2);border-bottom:1px solid var(--line)}
+header h1{margin:0;font-size:24px;line-height:1.05;font-weight:700}
+header h1 small{display:block;font:500 13px/1.3 Inter,sans-serif;color:var(--mute);margin-top:3px}
+.seg{display:flex;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:3px;gap:2px}
+.seg button{border:0;background:none;padding:8px 14px;min-height:40px;border-radius:9px;color:var(--mute);font-weight:500;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--bg3);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+.ctl{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute)}
+#status{margin-left:auto;display:flex;align-items:center;gap:10px;font-size:13px;color:var(--mute)}
+#status .dot{width:9px;height:9px;border-radius:50%;background:var(--mute)}
+#status.live .dot{background:#5ee39a;box-shadow:0 0 0 4px #5ee39a22}
+#status.err .dot{background:var(--pow)}
+#refresh{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 12px;min-height:40px;font-size:13px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 400px;height:calc(100vh - 69px);min-height:560px}
+#stage{position:relative;overflow:hidden;background:linear-gradient(#5f8fbf 0%,#9dbbd8 45%,#cddcea 70%)}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none}
+#labels{position:absolute;inset:0;pointer-events:none}
+.lb{position:absolute;left:0;top:0;pointer-events:auto;cursor:pointer;background:#0b1522e8;border:1px solid #ffffff30;border-radius:10px;padding:5px 9px 6px;white-space:nowrap;font-size:12px;line-height:1.25;color:var(--mute);will-change:transform;box-shadow:0 4px 14px #0004}
+.lb b{display:block;color:var(--ink);font:600 13px/1.2 Outfit,sans-serif}
+.lb em{font-style:normal;color:var(--ice);font-weight:600}
+.lb em.f{color:var(--pow)}
+.lb.sel{border-color:var(--ice);box-shadow:0 0 0 2px #7fd3ff66;z-index:2}
+.lb .stem{position:absolute;left:50%;top:100%;width:1.5px;background:#0b1522aa;height:0}
+.lm{position:absolute;left:0;top:0;font:600 11px/1 Inter,sans-serif;color:#13243a;text-shadow:0 0 3px #fff,0 0 6px #fff;white-space:nowrap;pointer-events:none}
+#banner{position:absolute;left:16px;right:16px;top:14px;display:none;background:#2a1422f2;border:1px solid var(--pow);border-radius:12px;padding:12px 14px;font-size:14px;max-width:600px}
+#banner b{color:var(--pow)}
+#loader{position:absolute;inset:0;display:grid;place-items:center;font:500 16px Inter,sans-serif;color:#13243a;pointer-events:none;text-align:center}
+#hint{position:absolute;left:14px;bottom:12px;font-size:12px;color:var(--ink);background:#0b1522b8;border-radius:8px;padding:6px 10px;pointer-events:none}
+#legend{position:absolute;right:14px;bottom:12px;font-size:12px;color:var(--ink);background:#0b1522c8;border-radius:10px;padding:8px 10px;pointer-events:none}
+#legend .ramp{width:150px;height:8px;border-radius:4px;margin:5px 0 3px;background:linear-gradient(90deg,#8aa0b8,#7fd3ff,#ff6b9a)}
+#legend .ends{display:flex;justify-content:space-between;color:var(--mute)}
+aside{background:var(--bg2);border-left:1px solid var(--line);overflow-y:auto;padding:18px 18px 28px}
+#dName{margin:0;font-size:30px;line-height:1.05;font-weight:700}
+.sub{color:var(--mute);font-size:13px;margin:6px 0 14px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tile{background:var(--bg3);border:1px solid var(--line);border-radius:12px;padding:10px 11px 9px}
+.tile .k{font-size:12px;color:var(--mute)}
+.tile .num{font-size:30px;font-weight:600;line-height:1.1;margin-top:2px}
+.tile.fc{background:#2a1a2c;border-color:#5a2c47}
+.tile.fc .num{color:var(--pow)}
+.now{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mute);margin:12px 0 4px}
+.now b{color:var(--ink);font-weight:600}
+.feel{margin:14px 0 2px;background:var(--bg3);border:1px solid var(--line);border-radius:14px;padding:14px 14px 12px;border-left:6px solid var(--fc,#cfd8e3)}
+.feel .fh{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.feel .fh b{font:700 22px/1.1 Outfit,sans-serif;color:var(--fc,#fff)}
+.feel .fh span{font-size:12px;color:var(--mute)}
+.feel .big{font-size:15px;margin:6px 0 10px}
+.feel .big .num{font-size:26px;font-weight:600;color:var(--ink)}
+.meter{display:grid;grid-template-columns:62px minmax(0,1fr) 48px;align-items:center;gap:8px;font-size:12px;color:var(--mute);margin:5px 0}
+.meter .tr{height:9px;border-radius:5px;background:var(--bg);overflow:hidden}
+.meter .fl{display:block;height:100%;border-radius:5px}
+.meter .v{text-align:right;color:var(--ink);font-weight:600}
+.feel ul{margin:10px 0 0;padding-left:18px;font-size:13px;color:var(--mute)}
+.feel li{margin:3px 0}
+.lb small{display:flex;align-items:center;gap:5px;margin-top:2px;font-size:11px;color:var(--ink)}
+.lb small i{width:8px;height:8px;border-radius:50%;flex:none}
+h3{font-size:16px;font-weight:600;margin:20px 0 8px}
+#chart{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px;align-items:end;height:130px;padding-top:16px;border-bottom:1px solid var(--line)}
+#chart .c{position:relative;display:flex;flex-direction:column;justify-content:flex-end;height:100%}
+#chart .bar{background:var(--ice);border-radius:3px 3px 0 0;min-height:2px}
+#chart .c.f .bar{background:repeating-linear-gradient(135deg,var(--pow) 0 4px,#d8517f 4px 8px)}
+#chart .c.t .bar{outline:2px solid #fff;outline-offset:1px}
+#chart .v{position:absolute;left:50%;transform:translateX(-50%);font-size:10px;white-space:nowrap}
+#days{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px;font-size:10px;color:var(--mute);text-align:center;margin-top:4px}
+#days .t{color:var(--ink);font-weight:700}
+.key{display:flex;gap:14px;font-size:12px;color:var(--mute);margin-top:8px}
+.key i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.chips button{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:6px 12px;min-height:36px;font-size:13px;color:var(--mute)}
+.chips button[aria-pressed=true]{background:var(--ice);color:#06202f;border-color:var(--ice);font-weight:600}
+.row{display:grid;grid-template-columns:150px minmax(0,1fr) 52px;align-items:center;gap:10px;width:100%;border:0;background:none;padding:7px 6px;border-radius:8px;text-align:left;min-height:44px}
+.row:hover,.row.sel{background:var(--bg3)}
+.row .nm{font-size:14px;line-height:1.2}
+.row .nm small{display:block;color:var(--mute);font-size:11px}
+.row .tr{height:10px;background:var(--bg);border-radius:5px;overflow:hidden}
+.row .fl{display:block;height:100%;background:var(--ice);border-radius:5px}
+.row .fl.f{background:var(--pow)}
+.row .vv{text-align:right;font:600 16px Outfit,sans-serif}
+.note{font-size:12px;color:var(--mute);margin-top:18px}
+.note a{color:var(--ice)}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr);height:auto}#stage{height:62vh;min-height:380px}aside{border-left:0;border-top:1px solid var(--line)}#status{margin-left:0;width:100%}#refresh{margin-left:auto}#legend{display:none}}
+@media(max-width:420px){.row{grid-template-columns:118px minmax(0,1fr) 46px}.tile .num{font-size:24px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Powder Watch<small>Live snowfall, Wasatch &amp; Cascades</small></h1>
+  <div class="seg" id="regionSeg" role="group" aria-label="Region">
+    <button data-r="ut" aria-pressed="true">Utah · Wasatch</button>
+    <button data-r="wa" aria-pressed="false">Washington · Cascades</button>
+  </div>
+  <div class="ctl"><span>Elevation</span>
+    <div class="seg" id="elevSeg" role="group" aria-label="Forecast elevation">
+      <button data-e="base" aria-pressed="false">Base</button>
+      <button data-e="mid" aria-pressed="true">Mid</button>
+      <button data-e="summit" aria-pressed="false">Summit</button>
+    </div>
+  </div>
+  <div id="status"><span class="dot"></span><span id="statusText">Fetching live data…</span><button id="refresh">Refresh now</button></div>
+</header>
+<main>
+<div id="stage">
+  <canvas id="gl" aria-label="3D terrain map of ski areas"></canvas>
+  <div id="labels"></div>
+  <div id="loader">Loading terrain…</div>
+  <div id="banner"></div>
+  <div id="hint">Drag to orbit · right-drag to pan · scroll to zoom · click a resort</div>
+  <div id="legend">Pin colour: next 7 days<div class="ramp"></div><div class="ends"><span>0″</span><span>8″</span><span>20″+</span></div></div>
+</div>
+<aside>
+  <section aria-live="polite">
+    <h2 id="dName">—</h2>
+    <div class="sub" id="dSub"></div>
+    <div class="grid">
+      <div class="tile"><div class="k">Season total</div><div class="num" id="v_season">—</div></div>
+      <div class="tile"><div class="k">Last 7 days</div><div class="num" id="v_d7">—</div></div>
+      <div class="tile"><div class="k">Last 3 days</div><div class="num" id="v_d3">—</div></div>
+      <div class="tile"><div class="k">Last 24 hours</div><div class="num" id="v_d1">—</div></div>
+      <div class="tile fc"><div class="k">Next 3 days</div><div class="num" id="v_n3">—</div></div>
+      <div class="tile fc"><div class="k">Next 7 days</div><div class="num" id="v_n7">—</div></div>
+    </div>
+    <div class="now" id="dNow"></div>
+    <div class="feel" id="feel"></div>
+    <h3>Daily snowfall, past 10 days and next 7</h3>
+    <div id="chart"></div>
+    <div id="days"></div>
+    <div class="key"><span><i style="background:var(--ice)"></i>Past (model analysis)</span><span><i style="background:var(--pow)"></i>Forecast</span><span>Bold day = today</span></div>
+  </section>
+  <section>
+    <h3>Compare all 14 resorts</h3>
+    <div class="chips" id="metricChips"></div>
+    <div id="list"></div>
+  </section>
+  <p class="note">Snow numbers are fetched live from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> weather models at the elevation you pick, every 5 minutes. They're model estimates, not the resorts' own measured reports. Season total counts from October 1. Terrain: real elevation data from AWS Terrain Tiles, with a slight vertical exaggeration.</p>
+</aside>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const RES = [{"id": "alta", "n": "Alta", "r": "ut", "lat": 40.5884, "lon": -111.6386, "b": 8530, "s": 11068}, {"id": "snowbird", "n": "Snowbird", "r": "ut", "lat": 40.581, "lon": -111.657, "b": 7760, "s": 11000}, {"id": "brighton", "n": "Brighton", "r": "ut", "lat": 40.598, "lon": -111.5832, "b": 8755, "s": 10500}, {"id": "solitude", "n": "Solitude", "r": "ut", "lat": 40.6199, "lon": -111.5919, "b": 7988, "s": 10488}, {"id": "parkcity", "n": "Park City", "r": "ut", "lat": 40.6514, "lon": -111.508, "b": 6800, "s": 10026}, {"id": "deervalley", "n": "Deer Valley", "r": "ut", "lat": 40.6375, "lon": -111.4783, "b": 6570, "s": 9570}, {"id": "snowbasin", "n": "Snowbasin", "r": "ut", "lat": 41.216, "lon": -111.8569, "b": 6391, "s": 9350}, {"id": "powmow", "n": "Powder Mountain", "r": "ut", "lat": 41.379, "lon": -111.7807, "b": 6900, "s": 9422}, {"id": "sundance", "n": "Sundance", "r": "ut", "lat": 40.3934, "lon": -111.5884, "b": 6100, "s": 8250}, {"id": "snoqualmie", "n": "Summit at Snoqualmie", "r": "wa", "lat": 47.4245, "lon": -121.4136, "b": 3000, "s": 5400}, {"id": "alpental", "n": "Alpental", "r": "wa", "lat": 47.443, "lon": -121.429, "b": 3140, "s": 5420}, {"id": "baker", "n": "Mt. Baker", "r": "wa", "lat": 48.857, "lon": -121.665, "b": 3500, "s": 5089}, {"id": "crystal", "n": "Crystal Mountain", "r": "wa", "lat": 46.935, "lon": -121.4745, "b": 4400, "s": 7012}, {"id": "stevens", "n": "Stevens Pass", "r": "wa", "lat": 47.7448, "lon": -121.089, "b": 4061, "s": 5845}];
+const REG = {
+  ut:{bbox:[40.30,-112.02,41.47,-111.33],z:11,outer:[39.25,-113.65,42.55,-109.75],oz:8,floor:1280,ex:1.35,pin:1.3,fly:1,fog:[110,340],maxD:300,
+      marks:[['Salt Lake City',40.7608,-111.8910],['Mt. Timpanogos',40.3908,-111.6458],['Ben Lomond',41.3638,-111.9608],['Ogden',41.223,-111.9738],['Great Salt Lake',41.15,-112.40],
+             ['Provo',40.2338,-111.6585],['Mt. Nebo',39.8217,-111.7604],['Uinta Mountains',40.76,-110.37],['Heber City',40.5069,-111.4133],['Logan',41.7370,-111.8338]],
+      pal:{low:[160,151,128],mid:[124,111,88],rock:[132,126,118],tree:[40,58,45],water:[52,88,112],shallow:[112,146,150],snow0:1500,snow1:1950,tree0:1950,tree1:3250,aspect:true}},
+  wa:{bbox:[46.80,-122.05,48.98,-120.85],z:10,outer:[45.55,-124.10,50.20,-118.90],oz:8,floor:0,ex:1.5,pin:2.2,fly:1.7,fog:[170,560],maxD:480,
+      marks:[['Mt. Rainier',46.8529,-121.7604],['Mt. Baker volcano',48.7768,-121.8145],['Glacier Peak',48.1125,-121.1139],['Snoqualmie Pass',47.4245,-121.4137],
+             ['Seattle',47.6062,-122.3321],['Tacoma',47.2529,-122.4443],['Mt. Adams',46.2024,-121.4906],['Mt. St. Helens',46.1914,-122.1956],['Olympic Mountains',47.80,-123.71],['Wenatchee',47.4235,-120.3103],['Vancouver BC',49.2827,-123.1207]],
+      pal:{low:[66,86,60],mid:[62,78,56],rock:[96,94,94],tree:[28,48,36],water:[30,58,84],shallow:[62,98,112],snow0:650,snow1:1050,tree0:-200,tree1:1750,aspect:false}},
+};
+const METRICS=[['season','Season'],['d7','Last 7d'],['d3','Last 3d'],['d1','24 h'],['n3','Next 3d'],['n7','Next 7d']];
+const CHIPS=[['feel','Feels like'],...METRICS];
+const CCOL={deep:'#5fd0ff',powder:'#8fdcff',wind:'#b3bfff',light:'#d5e8f7',dust:'#e3d6a8',packed:'#cfd8e3',firm:'#ffc46b',icy:'#ff8a7a',spring:'#9fe08f',wet:'#7fa7cc'};
+const WX={0:'Clear',1:'Mostly clear',2:'Partly cloudy',3:'Overcast',45:'Fog',48:'Freezing fog',51:'Light drizzle',53:'Drizzle',55:'Heavy drizzle',56:'Freezing drizzle',57:'Freezing drizzle',61:'Light rain',63:'Rain',65:'Heavy rain',66:'Freezing rain',67:'Freezing rain',71:'Light snow',73:'Snow',75:'Heavy snow',77:'Snow grains',80:'Rain showers',81:'Rain showers',82:'Heavy showers',85:'Snow showers',86:'Heavy snow showers',95:'Thunderstorm',96:'Thunderstorm, hail',99:'Thunderstorm, hail'};
+const POLL_MS=5*60*1000;
+
+let S={region:'ut',elev:'mid',sel:'alta',metric:'n7',data:{},fetched:null,next:0,err:null,errors:[]};
+try{const s=JSON.parse(localStorage.getItem('pw3d2')||'{}');for(const k of['region','elev','sel','metric'])if(s[k])S[k]=s[k]}catch(e){}
+const save=()=>{try{localStorage.setItem('pw3d2',JSON.stringify({region:S.region,elev:S.elev,sel:S.sel,metric:S.metric}))}catch(e){}};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=v=>v==null||isNaN(v)?'—':(v<0.05?'0':v<10?v.toFixed(1):Math.round(v))+'″';
+const elevFt=r=>S.elev==='base'?r.b:S.elev==='summit'?r.s:Math.round((r.b+r.s)/2);
+const byId=id=>RES.find(r=>r.id===id)||RES[0];
+const smooth=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)};
+const hash=(x,y)=>{const s=Math.sin(x*127.1+y*311.7)*43758.5453;return s-Math.floor(s)};
+const vnoise=(x,y)=>{const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi,u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf);const a=hash(xi,yi),b=hash(xi+1,yi),c=hash(xi,yi+1),d=hash(xi+1,yi+1);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v};
+const fbm3=(x,y)=>.5*vnoise(x,y)+.3*vnoise(x*2.1,y*2.1)+.2*vnoise(x*4.3,y*4.3);
+
+// ---------- three ----------
+const canvas=$('gl'),stage=$('stage');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true,logarithmicDepthBuffer:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setClearColor(0x000000,0);
+renderer.outputEncoding=THREE.sRGBEncoding;
+const scene=new THREE.Scene();
+const FOG=0xcddcea;scene.fog=new THREE.Fog(FOG,70,260);
+const camera=new THREE.PerspectiveCamera(42,1,0.3,7000);
+const controls=new THREE.OrbitControls(camera,canvas);
+controls.enableDamping=true;controls.dampingFactor=.08;controls.maxPolarAngle=1.42;controls.minDistance=2;controls.maxDistance=500;
+scene.add(new THREE.AmbientLight(0xffffff,.78));
+const sun=new THREE.DirectionalLight(0xfff4e6,.38);sun.position.set(-70,60,-70);scene.add(sun);
+const ro=new ResizeObserver(()=>{const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()});
+ro.observe(stage);
+
+function frame(R){return frameB(R.bbox)}
+function frameB(bb){const [s,w,n,e]=bb,latC=(s+n)/2,lonC=(w+e)/2,kx=111.32*Math.cos(latC*Math.PI/180);
+  return {s,w,n,e,W:(e-w)*kx,D:(n-s)*111.0,toX:lon=>(lon-lonC)*kx,toZ:lat=>(latC-lat)*111.0};}
+const loadImg=src=>new Promise((ok,bad)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>bad(new Error('tile '+src));i.src=src});
+
+// ---------- real elevation, resampled to an even lat/lon grid ----------
+async function loadHeights(rk,bbox,z,LONG,onProg){
+  const R=REG[rk],F=frameB(bbox),N=2**z;
+  const tx=l=>(l+180)/360*N,ty=la=>(1-Math.asinh(Math.tan(la*Math.PI/180))/Math.PI)/2*N;
+  const x0=Math.floor(tx(F.w)),x1=Math.floor(tx(F.e)),y0=Math.floor(ty(F.n)),y1=Math.floor(ty(F.s));
+  const MW=(x1-x0+1)*256,MH=(y1-y0+1)*256;
+  const cv=document.createElement('canvas');cv.width=MW;cv.height=MH;const cx=cv.getContext('2d',{willReadFrequently:true});
+  const jobs=[];for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)jobs.push([x,y]);
+  let k=0,done=0;
+  const worker=async()=>{while(k<jobs.length){const [x,y]=jobs[k++];let img;
+    for(let a=0;a<3&&!img;a++){try{img=await loadImg(`/tile/${z}/${x}/${y}.png`)}catch(e){if(a===2)throw e}}
+    cx.drawImage(img,(x-x0)*256,(y-y0)*256);onProg(++done,jobs.length)}};
+  await Promise.all(Array.from({length:6},worker));
+  const d=cx.getImageData(0,0,MW,MH).data,hm=new Float32Array(MW*MH);
+  for(let i=0,j=0;i<hm.length;i++,j+=4)hm[i]=d[j]*256+d[j+1]+d[j+2]/256-32768;
+  const Tw=F.W>F.D?LONG:Math.round(LONG*F.W/F.D),Th=F.W>F.D?Math.round(LONG*F.D/F.W):LONG;
+  const H=new Float32Array(Tw*Th),pxs=new Float32Array(Tw);
+  for(let i=0;i<Tw;i++)pxs[i]=(tx(F.w+(F.e-F.w)*i/(Tw-1))-x0)*256-.5;
+  for(let j=0;j<Th;j++){const py=(ty(F.n-(F.n-F.s)*j/(Th-1))-y0)*256-.5,yi=Math.max(0,Math.min(MH-2,Math.floor(py))),fy=Math.min(1,Math.max(0,py-yi));
+    for(let i=0;i<Tw;i++){const px=pxs[i],xi=Math.max(0,Math.min(MW-2,Math.floor(px))),fx=Math.min(1,Math.max(0,px-xi)),o=yi*MW+xi;
+      const a=hm[o],b=hm[o+1],c=hm[o+MW],e=hm[o+MW+1];H[j*Tw+i]=Math.max(R.floor,a+(b-a)*fx+(c-a)*fy+(a-b-c+e)*fx*fy);}}
+  return {H,Tw,Th,F,R};
+}
+
+// ---------- water: find flat connected water bodies, flatten them, soften shorelines ----------
+function boxBlur(src,Tw,Th,r){const tmp=new Float32Array(src.length),out=new Float32Array(src.length),d=2*r+1;
+  for(let j=0;j<Th;j++){const o=j*Tw;let s=0;for(let i=-r;i<=r;i++)s+=src[o+Math.min(Tw-1,Math.max(0,i))];
+    for(let i=0;i<Tw;i++){tmp[o+i]=s/d;s+=src[o+Math.min(Tw-1,i+r+1)]-src[o+Math.max(0,i-r)]}}
+  for(let i=0;i<Tw;i++){let s=0;for(let j=-r;j<=r;j++)s+=tmp[Math.min(Th-1,Math.max(0,j))*Tw+i];
+    for(let j=0;j<Th;j++){out[j*Tw+i]=s/d;s+=tmp[Math.min(Th-1,j+r+1)*Tw+i]-tmp[Math.max(0,j-r)*Tw+i]}}
+  return out}
+function prepWater(T,rk,minSize){
+  const {H,Tw,Th}=T,n=Tw*Th,r=2,mx=new Float32Array(n),mn=new Float32Array(n),cand=new Uint8Array(n);
+  for(let j=0;j<Th;j++){const o=j*Tw;for(let i=0;i<Tw;i++){let a=-1e9,b=1e9;
+    for(let k=Math.max(0,i-r),e=Math.min(Tw-1,i+r);k<=e;k++){const v=H[o+k];if(v>a)a=v;if(v<b)b=v}mx[o+i]=a;mn[o+i]=b}}
+  for(let j=0;j<Th;j++)for(let i=0;i<Tw;i++){let a=-1e9,b=1e9;
+    for(let k=Math.max(0,j-r),e=Math.min(Th-1,j+r);k<=e;k++){const q=k*Tw+i;if(mx[q]>a)a=mx[q];if(mn[q]<b)b=mn[q]}
+    const p=j*Tw+i,h=H[p];cand[p]=(a-b<0.4||(rk==='wa'?h<=1:h<1283.2))?1:0;}
+  const seen=new Uint8Array(n),stack=new Int32Array(n),mask=new Float32Array(n);
+  for(let p0=0;p0<n;p0++){if(!cand[p0]||seen[p0])continue;
+    let sp=0;const mem=[];let lo=1e9;stack[sp++]=p0;seen[p0]=1;
+    while(sp){const p=stack[--sp];mem.push(p);if(H[p]<lo)lo=H[p];const i=p%Tw;
+      if(i>0&&cand[p-1]&&!seen[p-1]){seen[p-1]=1;stack[sp++]=p-1}
+      if(i<Tw-1&&cand[p+1]&&!seen[p+1]){seen[p+1]=1;stack[sp++]=p+1}
+      if(p>=Tw&&cand[p-Tw]&&!seen[p-Tw]){seen[p-Tw]=1;stack[sp++]=p-Tw}
+      if(p+Tw<n&&cand[p+Tw]&&!seen[p+Tw]){seen[p+Tw]=1;stack[sp++]=p+Tw}}
+    if(mem.length>=minSize)for(const p of mem){mask[p]=1;H[p]=lo}}
+  // fill tiny dry specks inside water
+  const near=boxBlur(mask,Tw,Th,2);for(let p=0;p<n;p++)if(!mask[p]&&near[p]>.8)mask[p]=1;
+  T.wa=boxBlur(boxBlur(mask,Tw,Th,1),Tw,Th,1);T.wd=boxBlur(mask,Tw,Th,10);
+}
+
+// ---------- winter terrain texture: hillshade + snow + forest + rock + water ----------
+function makeTexture(T,rk,fade){
+  const {H,Tw,Th,F}=T,P=REG[rk].pal;
+  const cv=document.createElement('canvas');cv.width=Tw;cv.height=Th;const cx=cv.getContext('2d');
+  const img=cx.createImageData(Tw,Th),o=img.data;
+  const dx=F.W*1000/(Tw-1),dz=F.D*1000/(Th-1),ex=1.7,alt=40*Math.PI/180;
+  const Lx=-Math.SQRT1_2*Math.cos(alt),Ly=Math.sin(alt),Lz=-Math.SQRT1_2*Math.cos(alt);
+  const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+  for(let j=0;j<Th;j++){const lat=F.n-(F.n-F.s)*j/(Th-1),jU=j>0?j-1:j,jD=j<Th-1?j+1:j;
+    for(let i=0;i<Tw;i++){const lon=F.w+(F.e-F.w)*i/(Tw-1),iL=i>0?i-1:i,iR=i<Tw-1?i+1:i,p=j*Tw+i,h=H[p];
+      const gx=(H[j*Tw+iR]-H[j*Tw+iL])/((iR-iL)*dx),gz=(H[jD*Tw+i]-H[jU*Tw+i])/((jD-jU)*dz),gm=Math.hypot(gx,gz);
+      const slope=Math.atan(gm)*57.2958;
+      let nx=-gx*ex,ny=1,nz=-gz*ex;const nl=Math.hypot(nx,ny,nz);
+      const sh=Math.max(0,(nx*Lx+ny*Ly+nz*Lz)/nl);
+      const north=gm>1e-4?gz/gm*Math.min(1,slope/8):0;
+      const nLo=fbm3(i*.012,j*.012),nMid=vnoise(i*.08,j*.08),nHi=vnoise(i*.45,j*.45);
+      let c,snow=0;
+      {
+        const rockT=smooth(32,50,slope);
+        let bare=h<P.snow0?mix(P.low,P.mid,smooth(P.snow0-500,P.snow0+200,h)):mix(P.mid,P.rock,smooth(P.tree1-300,P.tree1+300,h));
+        bare=mix(bare,P.rock,rockT);
+        const hs=h+(nLo-.5)*320+(P.aspect?north*170:0);
+        snow=smooth(P.snow0,P.snow1,hs)*(1-rockT*.85);
+        snow=Math.max(snow,.25*smooth(P.snow0-400,P.snow0,hs)*(1-rockT));
+        c=mix(bare,[244,247,251],snow);
+        let tree=smooth(P.tree0-150,P.tree0+150,h)*(1-smooth(P.tree1-250,P.tree1+80,h))*(1-smooth(28,44,slope));
+        if(P.aspect)tree*=Math.min(1,.3+.9*Math.max(0,north+.25));
+        tree*=.55+.7*nMid;
+        const tm=smooth(.4,.8,tree+(nHi-.5)*.55);
+        c=mix(c,P.tree,tm*.88);snow*=1-tm*.7;
+      }
+      const lit=.42+.78*sh;
+      let r0=c[0]*lit-snow*14*(1-sh),g0=c[1]*lit-snow*6*(1-sh),b0=c[2]*lit+snow*10*(1-sh);
+      const a=T.wa?T.wa[p]:0;
+      if(a>.004){const dp=smooth(.45,1,T.wd[p]),wc=mix(P.shallow,P.water,dp),v=.97+.08*(nLo-.5);
+        r0+=(wc[0]*v-r0)*a;g0+=(wc[1]*v-g0)*a;b0+=(wc[2]*v-b0)*a;}
+      if(fade){const ed=Math.min(i/(Tw-1),1-i/(Tw-1),j/(Th-1),1-j/(Th-1)),t=smooth(0,.12,ed),ft=a>.5?P.water:P.low;
+        r0=ft[0]*.95+(r0-ft[0]*.95)*t;g0=ft[1]*.95+(g0-ft[1]*.95)*t;b0=ft[2]*.95+(b0-ft[2]*.95)*t;}
+      o[p*4]=r0;o[p*4+1]=g0;o[p*4+2]=b0;o[p*4+3]=255;
+    }}
+  cx.putImageData(img,0,0);
+  const tex=new THREE.CanvasTexture(cv);tex.encoding=THREE.sRGBEncoding;tex.anisotropy=renderer.capabilities.getMaxAnisotropy();
+  tex.minFilter=THREE.LinearMipmapLinearFilter;return tex;
+}
+
+function buildTerrain(T,rk){
+  const {H,Tw,Th,F}=T,R=REG[rk],st=3,mw=Math.floor((Tw-1)/st)+1,mh=Math.floor((Th-1)/st)+1;
+  const pos=new Float32Array(mw*mh*3),uv=new Float32Array(mw*mh*2);
+  for(let j=0;j<mh;j++)for(let i=0;i<mw;i++){const ti=i*st,tj=j*st,k=j*mw+i;
+    pos[k*3]=-F.W/2+F.W*ti/(Tw-1);pos[k*3+1]=H[tj*Tw+ti]/1000*R.ex;pos[k*3+2]=-F.D/2+F.D*tj/(Th-1);
+    uv[k*2]=ti/(Tw-1);uv[k*2+1]=1-tj/(Th-1);}
+  const idx=new Uint32Array((mw-1)*(mh-1)*6);let q=0;
+  for(let j=0;j<mh-1;j++)for(let i=0;i<mw-1;i++){const a=j*mw+i,b=a+1,c=a+mw,d=c+1;idx[q++]=a;idx[q++]=c;idx[q++]=b;idx[q++]=b;idx[q++]=c;idx[q++]=d;}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+  g.setIndex(new THREE.BufferAttribute(idx,1));g.computeVertexNormals();
+  const mesh=new THREE.Mesh(g,new THREE.MeshLambertMaterial({map:makeTexture(T,rk)}));
+  // earth-coloured skirt around the edges
+  const group=new THREE.Group();group.add(mesh);
+  const skirtMat=new THREE.MeshLambertMaterial({color:0x5b4f43,side:THREE.DoubleSide}),skirts=[];
+  const edge=(pts)=>{const n=pts.length,p=new Float32Array(n*2*3),ix=[];
+    pts.forEach(([x,y,z],k)=>{p.set([x,y,z],k*6);p.set([x,-1.5,z],k*6+3);if(k<n-1){const a=k*2;ix.push(a,a+1,a+2,a+2,a+1,a+3)}});
+    const eg=new THREE.BufferGeometry();eg.setAttribute('position',new THREE.BufferAttribute(p,3));eg.setIndex(ix);eg.computeVertexNormals();const sm=new THREE.Mesh(eg,skirtMat);skirts.push(sm);group.add(sm);};
+  const V=(i,j)=>{const k=j*mw+i;return [pos[k*3],pos[k*3+1],pos[k*3+2]]};
+  edge(Array.from({length:mw},(_,i)=>V(i,0)));edge(Array.from({length:mw},(_,i)=>V(i,mh-1)));
+  edge(Array.from({length:mh},(_,j)=>V(0,j)));edge(Array.from({length:mh},(_,j)=>V(mw-1,j)));
+  const bottom=new THREE.Mesh(new THREE.PlaneGeometry(F.W,F.D),new THREE.MeshBasicMaterial({color:0x3a3129}));bottom.rotation.x=Math.PI/2;bottom.position.y=-1.5;group.add(bottom);skirts.push(bottom);
+  const surf=(lat,lon)=>{const fi=(lon-F.w)/(F.e-F.w)*(Tw-1),fj=(F.n-lat)/(F.n-F.s)*(Th-1),i=Math.max(0,Math.min(Tw-2,Math.floor(fi))),j=Math.max(0,Math.min(Th-2,Math.floor(fj))),fx=fi-i,fy=fj-j,o=j*Tw+i;
+    const a=H[o],b=H[o+1],c=H[o+Tw],d=H[o+Tw+1];return (a+(b-a)*fx+(c-a)*fy+(a-b-c+d)*fx*fy)/1000*R.ex};
+  let mx=0;for(let k=0;k<H.length;k+=7)mx=Math.max(mx,H[k]);
+  return {group,F,R,surf,skirts,maxY:mx/1000*R.ex};
+}
+
+// ---------- surrounding terrain: lower-res ring out to ~200 km, tapering into haze ----------
+function buildOuter(T,rk,G){
+  const {H,Tw,Th,F}=T,R=REG[rk],FI=G.F,st=2,mw=Math.floor((Tw-1)/st)+1,mh=Math.floor((Th-1)/st)+1;
+  const pos=new Float32Array(mw*mh*3),uv=new Float32Array(mw*mh*2),inn=new Uint8Array(mw*mh);
+  const mg=.004;
+  for(let j=0;j<mh;j++)for(let i=0;i<mw;i++){const ti=i*st,tj=j*st,k=j*mw+i;
+    const lat=F.n-(F.n-F.s)*tj/(Th-1),lon=F.w+(F.e-F.w)*ti/(Tw-1);
+    const ed=Math.min(i/(mw-1),1-i/(mw-1),j/(mh-1),1-j/(mh-1));
+    let h=R.floor+(H[tj*Tw+ti]-R.floor)*smooth(0,.12,ed);
+    const inside=lat<FI.n-mg&&lat>FI.s+mg&&lon>FI.w+mg&&lon<FI.e-mg;
+    if(lat<FI.n&&lat>FI.s&&lon>FI.w&&lon<FI.e)h-=25;
+    inn[k]=inside?1:0;
+    pos[k*3]=FI.toX(lon);pos[k*3+1]=h/1000*R.ex;pos[k*3+2]=FI.toZ(lat);
+    uv[k*2]=ti/(Tw-1);uv[k*2+1]=1-tj/(Th-1);}
+  const ix=[];
+  for(let j=0;j<mh-1;j++)for(let i=0;i<mw-1;i++){const a=j*mw+i,b=a+1,c=a+mw,d=c+1;
+    if(inn[a]&&inn[b]&&inn[c]&&inn[d])continue;ix.push(a,c,b,b,c,d);}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+  g.setIndex(ix);g.computeVertexNormals();
+  const mesh=new THREE.Mesh(g,new THREE.MeshLambertMaterial({map:makeTexture(T,rk,true)}));
+  const pc=REG[rk].pal.low,plane=new THREE.Mesh(new THREE.PlaneGeometry(6000,6000),new THREE.MeshLambertMaterial({color:new THREE.Color(`rgb(${pc[0]},${pc[1]},${pc[2]})`).convertSRGBToLinear()}));
+  plane.rotation.x=-Math.PI/2;plane.position.y=R.floor/1000*R.ex-.6;
+  G.group.add(mesh,plane);G.skirts.forEach(m=>m.visible=false);
+  const surfO=(lat,lon)=>{const fi=(lon-F.w)/(F.e-F.w)*(Tw-1),fj=(F.n-lat)/(F.n-F.s)*(Th-1);
+    if(fi<0||fj<0||fi>Tw-1||fj>Th-1)return R.floor/1000*R.ex;const i=Math.min(Tw-2,Math.floor(fi)),j=Math.min(Th-2,Math.floor(fj)),fx=fi-i,fy=fj-j,o=j*Tw+i;
+    const a=H[o],b=H[o+1],c=H[o+Tw],d=H[o+Tw+1];return (a+(b-a)*fx+(c-a)*fy+(a-b-c+d)*fx*fy)/1000*R.ex};
+  G.outer=true;
+  for(const m of G.marks)if(m.out)m.p.y=surfO(m.lat,m.lon)+.25;
+}
+
+// ---------- pins ----------
+const headGeo=new THREE.SphereGeometry(1,24,16);
+const pinCols=[new THREE.Color(0x8aa0b8),new THREE.Color(0x3fb6f0),new THREE.Color(0xff4f86)];
+function pinColor(v){if(v==null)return pinCols[0].clone();const t=Math.min(1,v/20);return t<.4?pinCols[0].clone().lerp(pinCols[1],t/.4):pinCols[1].clone().lerp(pinCols[2],(t-.4)/.6)}
+function addPins(rk,G){
+  G.pins={};G.heads=[];const f=G.R.fly;
+  for(const r of RES.filter(x=>x.r===rk)){
+    const x=G.F.toX(r.lon),z=G.F.toZ(r.lat),y0=G.surf(r.lat,r.lon),top=y0+G.R.pin;
+    const stem=new THREE.Mesh(new THREE.CylinderGeometry(.035*f,.035*f,G.R.pin,8),new THREE.MeshBasicMaterial({color:0x0b1522}));stem.position.set(x,y0+G.R.pin/2,z);
+    const head=new THREE.Mesh(headGeo,new THREE.MeshBasicMaterial({color:0x8aa0b8}));head.scale.setScalar(.3*f);head.position.set(x,top,z);head.userData.id=r.id;
+    const ring=new THREE.Mesh(new THREE.RingGeometry(.8,1,48),new THREE.MeshBasicMaterial({color:0x0b1522,transparent:true,opacity:0,side:THREE.DoubleSide,depthWrite:false}));
+    ring.rotation.x=-Math.PI/2;ring.position.set(x,y0+.06,z);
+    G.group.add(stem,head,ring);G.heads.push(head);
+    G.pins[r.id]={head,ring,pos:new THREE.Vector3(x,top,z),ground:new THREE.Vector3(x,y0,z)};}
+  G.marks=G.R.marks.map(([name,lat,lon])=>{const out=lat>G.F.n||lat<G.F.s||lon<G.F.w||lon>G.F.e;
+    return {name,lat,lon,out,p:new THREE.Vector3(G.F.toX(lon),out?G.R.floor/1000*G.R.ex:G.surf(lat,lon)+.15,G.F.toZ(lat))}});
+}
+
+// ---------- falling snow ----------
+const flakeTex=(()=>{const c=document.createElement('canvas');c.width=c.height=32;const x=c.getContext('2d');const g=x.createRadialGradient(16,16,0,16,16,16);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.6,'rgba(255,255,255,.5)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,32,32);return new THREE.CanvasTexture(c)})();
+const MAXF=6000;
+function addSnow(G){const p=new Float32Array(MAXF*3),v=new Float32Array(MAXF);
+  for(let i=0;i<MAXF;i++){p[i*3]=(Math.random()-.5)*G.F.W;p[i*3+1]=Math.random()*(G.maxY+6);p[i*3+2]=(Math.random()-.5)*G.F.D;v[i]=.6+Math.random()*.8}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3));g.setDrawRange(0,0);
+  const pts=new THREE.Points(g,new THREE.PointsMaterial({map:flakeTex,size:.22*G.R.fly,transparent:true,opacity:.95,depthWrite:false,fog:false}));
+  G.snow={pts,v,top:G.maxY+6};G.group.add(pts);}
+function setSnowIntensity(rk){const G=geo[rk];if(!G)return;const m=Math.max(0,...RES.filter(r=>r.r===rk).map(r=>S.data[r.id]?.n3??0));
+  G.snow.pts.geometry.setDrawRange(0,m<.3?0:Math.round(400+Math.min(1,m/18)*(MAXF-400)));}
+
+// ---------- regions ----------
+const geo={},loading={};
+async function ensureRegion(rk){
+  if(geo[rk])return geo[rk];if(loading[rk])return loading[rk];
+  loading[rk]=(async()=>{
+    const T=await loadHeights(rk,REG[rk].bbox,REG[rk].z,2048,(d,t)=>{if(rk===S.region)$('loader').textContent=`Loading real terrain… ${d} of ${t} tiles`});
+    if(rk===S.region)$('loader').textContent='Painting snow and forest…';
+    await new Promise(r=>setTimeout(r,30));
+    prepWater(T,rk,60);const G=buildTerrain(T,rk);addPins(rk,G);addSnow(G);G.group.visible=false;scene.add(G.group);
+    geo[rk]=G;buildLabels(rk);refreshVisuals();
+    setTimeout(()=>loadHeights(rk,REG[rk].outer,REG[rk].oz,1536,()=>{}).then(TO=>{prepWater(TO,rk,25);buildOuter(TO,rk,G)}).catch(e=>console.warn('surrounding terrain',e)),50);
+    return G;})();
+  loading[rk].catch(()=>{delete loading[rk]});
+  return loading[rk];
+}
+async function setRegion(rk,fly=true){
+  S.region=rk;save();
+  document.querySelectorAll('#regionSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.r===rk));
+  for(const k in geo)geo[k].group.visible=k===rk;
+  if(!geo[rk]){$('loader').style.display='grid';$('loader').textContent='Loading real terrain…'}
+  let G;try{G=await ensureRegion(rk)}catch(e){$('loader').textContent='Couldn\'t load terrain: '+e.message+'. Check the terminal window, then reload.';return}
+  if(S.region!==rk)return;
+  $('loader').style.display='none';G.group.visible=true;
+  scene.fog.near=G.R.fog[0];scene.fog.far=G.R.fog[1];controls.maxDistance=G.R.maxD;
+  if(byId(S.sel).r!==rk)S.sel=RES.find(r=>r.r===rk).id;
+  if(fly)overview(rk);renderAll();
+}
+
+// ---------- labels ----------
+const labelsEl=$('labels'),LB={},LM={};
+function buildLabels(rk){
+  for(const r of RES.filter(x=>x.r===rk)){const el=document.createElement('div');el.className='lb';el.style.display='none';
+    el.innerHTML='<b></b><span></span><i class="stem"></i>';el.querySelector('b').textContent=r.n;
+    el.addEventListener('click',()=>select(r.id,true));labelsEl.appendChild(el);LB[r.id]={el,r,w:0,h:0};}
+  LM[rk]=geo[rk].marks.map(m=>{const el=document.createElement('div');el.className='lm';el.textContent=m.name;el.style.display='none';labelsEl.appendChild(el);return{el,p:m.p,m}});
+}
+function updateLabelText(){for(const id in LB){const d=S.data[id];
+  LB[id].el.querySelector('span').innerHTML=d?`24h <em>${esc(fmt(d.d1))}</em> · next 3d <em class="f">${esc(fmt(d.n3))}</em><small><i style="background:${CCOL[d.cls]||'#ccc'}"></i>${esc(d.label)} · feels ${esc(fmt(d.feel))}</small>`:'loading…';
+  LB[id].el.classList.toggle('sel',id===S.sel);LB[id].w=LB[id].el.offsetWidth;LB[id].h=LB[id].el.offsetHeight;}}
+const tmp=new THREE.Vector3();
+function placeLabels(){
+  const G=geo[S.region],W=stage.clientWidth,Hh=stage.clientHeight;
+  for(const id in LB)if(LB[id].r.r!==S.region)LB[id].el.style.display='none';
+  for(const rk in LM)if(rk!==S.region)LM[rk].forEach(m=>m.el.style.display='none');
+  if(!G||!G.group.visible)return;
+  const items=[];
+  for(const id in G.pins){const L=LB[id];tmp.copy(G.pins[id].pos).project(camera);
+    if(tmp.z>1||Math.abs(tmp.x)>1.2||Math.abs(tmp.y)>1.2){L.el.style.display='none';continue}
+    L.el.style.display='';if(!L.w){L.w=L.el.offsetWidth;L.h=L.el.offsetHeight}
+    items.push({L,sx:(tmp.x*.5+.5)*W,sy:(-tmp.y*.5+.5)*Hh,sel:id===S.sel});}
+  items.sort((a,b)=>(b.sel-a.sel)||(b.sy-a.sy));
+  const placed=[];
+  for(const it of items){let bot=it.sy-10,top=bot-it.L.h;
+    for(let k=0;k<12;k++){let hit=false;for(const p of placed)if(Math.abs(it.sx-p.sx)<(it.L.w+p.w)/2+4&&top<p.bot+3&&bot>p.top-3){bot=p.top-4;top=bot-it.L.h;hit=true}if(!hit)break}
+    placed.push({sx:it.sx,w:it.L.w,top,bot});
+    it.L.el.style.transform=`translate(${Math.round(it.sx-it.L.w/2)}px,${Math.round(top)}px)`;
+    it.L.el.querySelector('.stem').style.height=Math.max(0,it.sy-bot)+'px';}
+  for(const m of LM[S.region]||[]){tmp.copy(m.p).project(camera);if(tmp.z>1||(m.m.out&&!G.outer)||camera.position.distanceTo(m.p)>G.R.fog[1]*.8){m.el.style.display='none';continue}
+    const x=(tmp.x*.5+.5)*W,y=(-tmp.y*.5+.5)*Hh,w=m.el.offsetWidth||90;
+    const hit=placed.some(p=>x+w/2>p.sx-p.w/2-4&&x-w/2<p.sx+p.w/2+4&&y-8<p.bot+16&&y+8>p.top);
+    m.el.style.display=hit?'none':'';m.el.style.transform=`translate(${Math.round(x-w/2)}px,${Math.round(y-6)}px)`;}
+}
+
+// ---------- camera ----------
+let tween=null;
+function overview(rk,instant){const G=geo[rk];if(!G)return;const D=G.F.D;
+  flyTo(new THREE.Vector3(0,G.maxY*.25,D*.08),new THREE.Vector3(D*.1,D*.42,D*.78),instant);}
+function flyTo(target,camPos,instant){
+  if(instant||matchMedia('(prefers-reduced-motion:reduce)').matches){controls.target.copy(target);camera.position.copy(camPos);tween=null;return}
+  tween={t0:performance.now(),dur:1400,fromT:controls.target.clone(),toT:target,fromP:camera.position.clone(),toP:camPos};}
+function flyToResort(id){const r=byId(id),G=geo[r.r];if(!G)return;const p=G.pins[id].ground,f=G.R.fly;
+  flyTo(p.clone().add(new THREE.Vector3(0,.3,0)),p.clone().add(new THREE.Vector3(6*f,7*f,12*f)));}
+function select(id,fly){S.sel=id;save();const r=byId(id);
+  if(r.r!==S.region)setRegion(r.r,false).then(()=>flyToResort(id));else if(fly)flyToResort(id);
+  renderAll();}
+
+// ---------- interaction ----------
+const ray=new THREE.Raycaster(),mouse=new THREE.Vector2();let downAt=null;
+canvas.addEventListener('pointerdown',e=>{downAt=[e.clientX,e.clientY]});
+canvas.addEventListener('pointerup',e=>{if(!downAt||Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>5)return;
+  const G=geo[S.region];if(!G)return;const b=canvas.getBoundingClientRect();
+  mouse.set((e.clientX-b.left)/b.width*2-1,-(e.clientY-b.top)/b.height*2+1);ray.setFromCamera(mouse,camera);
+  const hit=ray.intersectObjects(G.heads)[0];if(hit)select(hit.object.userData.id,true);});
+document.querySelectorAll('#regionSeg button').forEach(b=>b.addEventListener('click',()=>setRegion(b.dataset.r)));
+document.querySelectorAll('#elevSeg button').forEach(b=>b.addEventListener('click',()=>{S.elev=b.dataset.e;save();
+  document.querySelectorAll('#elevSeg button').forEach(x=>x.setAttribute('aria-pressed',x===b));S.data={};renderAll();loadData()}));
+$('refresh').addEventListener('click',()=>loadData());
+$('metricChips').innerHTML=CHIPS.map(([k,l])=>`<button data-m="${k}" aria-pressed="${k===S.metric}">${l}</button>`).join('');
+$('metricChips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.metric=b.dataset.m;save();
+  document.querySelectorAll('#metricChips button').forEach(x=>x.setAttribute('aria-pressed',x===b));renderList();});
+$('list').addEventListener('click',e=>{const b=e.target.closest('.row');if(b)select(b.dataset.id,true)});
+
+// ---------- live data from the local Python server ----------
+let busy=false,timer=null;
+async function loadData(force){
+  if(busy)return;busy=true;$('statusText').textContent='Fetching live data…';$('status').className='';
+  const want=S.elev;
+  try{const r=await fetch(`/api/snow?elev=${want}${force?'&force=1':''}`,{cache:'no-store'});
+    const js=await r.json();if(!r.ok)throw new Error(js.error||('HTTP '+r.status));
+    if(S.elev!==want){busy=false;return loadData()}
+    S.data=js.resorts||{};S.errors=js.errors||[];S.fetched=new Date(js.fetched);S.err=Object.keys(S.data).length?null:new Error(S.errors.join(' · ')||'No data returned');
+  }catch(e){S.err=e}
+  busy=false;S.next=Date.now()+POLL_MS;clearTimeout(timer);timer=setTimeout(loadData,POLL_MS);
+  const b=$('banner');
+  if(S.err||S.errors.length){b.style.display='block';b.innerHTML=`<b>${S.err?'Live data unavailable.':'Some data missing.'}</b> ${esc(S.err?.message||S.errors.join(' · '))}<br>It retries every 5 minutes.`}
+  else b.style.display='none';
+  renderAll();
+}
+setInterval(()=>{if(busy)return;if(S.err){$('statusText').textContent='Offline · retrying';$('status').className='err';return}
+  if(!S.fetched)return;const s=Math.max(0,Math.round((S.next-Date.now())/1000));
+  $('statusText').textContent=`Live · fetched ${S.fetched.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})} · next in ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;$('status').className='live'},1000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.next&&Date.now()>S.next)loadData()});
+
+// ---------- panels ----------
+function renderDetail(){
+  const r=byId(S.sel),d=S.data[r.id];
+  $('dName').textContent=r.n;
+  $('dSub').textContent=`${r.r==='ut'?'Wasatch, Utah':'Cascades, Washington'} · base ${r.b.toLocaleString()} ft · summit ${r.s.toLocaleString()} ft · showing ${({base:'base',mid:'mid-mountain',summit:'summit'})[S.elev]} (${elevFt(r).toLocaleString()} ft)`;
+  for(const [k] of METRICS)$('v_'+k).textContent=d?fmt(d[k]):'—';
+  const fe=$('feel');
+  if(d&&d.cls){const c=CCOL[d.cls]||'#cfd8e3',pw=Math.min(100,d.feel/15*100);
+    fe.style.display='';fe.style.setProperty('--fc',c);
+    fe.innerHTML=`<div class="fh"><b>${esc(d.label)}</b><span>How it skis right now · estimate</span></div>
+      <div class="big">Feels like <span class="num">${esc(fmt(d.feel))}</span> of powder</div>
+      <div class="meter"><span>Powder</span><span class="tr"><span class="fl" style="width:${pw}%;background:#7fd3ff"></span></span><span class="v">${esc(fmt(d.feel))}</span></div>
+      <div class="meter"><span>Ice</span><span class="tr"><span class="fl" style="width:${d.ice}%;background:linear-gradient(90deg,#ffc46b,#ff6b6b)"></span></span><span class="v">${d.ice}/100</span></div>
+      <ul>${(d.why||[]).map(w=>`<li>${esc(w)}</li>`).join('')}</ul>`;}
+  else fe.style.display='none';
+  if(d?.partial)$('v_season').textContent+='*';
+  $('dNow').innerHTML=d?[['Now',WX[d.wx]??'—'],['Temp',d.temp!=null?Math.round(d.temp)+'°F':'—'],['Wind',d.wind!=null?Math.round(d.wind)+' mph':'—'],['Model snow depth',d.depth!=null?Math.round(d.depth)+'″':'—']]
+    .map(([k,v])=>`<span>${k} <b>${esc(v)}</b></span>`).join(''):'<span>Waiting for live data…</span>';
+  const days=d?.daily||[],mx=Math.max(4,...days.map(x=>x.v));
+  $('chart').innerHTML=days.map(x=>{const h=x.v/mx*100;return `<div class="c${x.f?' f':''}${x.t?' t':''}" title="${esc(x.d)}: ${esc(fmt(x.v))}"><div class="bar" style="height:${h}%"></div>${x.v>=.5?`<span class="v" style="bottom:calc(${h}% + 2px)">${Math.round(x.v)}</span>`:''}</div>`}).join('');
+  $('days').innerHTML=days.map(x=>`<span class="${x.t?'t':''}">${new Date(x.d+'T12:00:00').toLocaleDateString([],{weekday:'narrow'})}</span>`).join('');
+}
+function renderList(){
+  const fc=S.metric[0]==='n',rows=RES.map(r=>({r,v:S.data[r.id]?.[S.metric]})).sort((a,b)=>(b.v??-1)-(a.v??-1)),mx=Math.max(1,...rows.map(x=>x.v||0));
+  $('list').innerHTML=rows.map(({r,v})=>`<button class="row${r.id===S.sel?' sel':''}" data-id="${r.id}"><span class="nm">${esc(r.n)}<small>${r.r==='ut'?'Utah':'Washington'}${S.data[r.id]?' · '+esc(S.data[r.id].label):''}</small></span><span class="tr"><span class="fl${fc?' f':''}" style="width:${v?v/mx*100:0}%"></span></span><span class="vv">${esc(fmt(v))}</span></button>`).join('');
+}
+function refreshVisuals(){for(const rk in geo){const G=geo[rk];for(const id in G.pins)G.pins[id].head.material.color.copy(pinColor(S.data[id]?.n7));setSnowIntensity(rk)}updateLabelText();}
+function renderAll(){renderDetail();renderList();refreshVisuals()}
+
+// ---------- loop ----------
+const clock=new THREE.Clock();
+function loop(){
+  const dt=Math.min(.05,clock.getDelta()),now=performance.now();
+  if(tween){const k=Math.min(1,(now-tween.t0)/tween.dur),e=k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;
+    controls.target.lerpVectors(tween.fromT,tween.toT,e);camera.position.lerpVectors(tween.fromP,tween.toP,e);if(k>=1)tween=null;}
+  controls.update();
+  const G=geo[S.region];
+  if(G&&G.group.visible){const sn=G.snow,p=sn.pts.geometry.attributes.position.array,n=sn.pts.geometry.drawRange.count;
+    for(let i=0;i<n;i++){p[i*3+1]-=sn.v[i]*dt*1.6;p[i*3]+=Math.sin(now*.0007+i)*dt*.3;if(p[i*3+1]<0)p[i*3+1]=sn.top}
+    if(n)sn.pts.geometry.attributes.position.needsUpdate=true;
+    for(const id in G.pins){const P=G.pins[id],on=id===S.sel,f=G.R.fly;P.ring.material.opacity=on?.5*(1-((now*.0008)%1)):0;
+      P.ring.scale.setScalar(f*(.4+1.4*((now*.0008)%1)));
+      const dist=camera.position.distanceTo(P.head.position);P.head.scale.setScalar(Math.min(.3*f,dist*(on?.0125:.009)));}}
+  renderer.render(scene,camera);placeLabels();requestAnimationFrame(loop);
+}
+
+// ---------- boot ----------
+document.querySelectorAll('#elevSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.e===S.elev));
+renderAll();camera.position.set(10,60,110);
+setRegion(S.region).then(()=>overview(S.region,true));
+setTimeout(()=>ensureRegion(S.region==='ut'?'wa':'ut').catch(()=>{}),4000);
+loadData();requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

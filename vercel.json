@@ -1,0 +1,24 @@
+{
+  "functions": {
+    "api/snow.py": {
+      "maxDuration": 30
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/tile/:path*",
+      "destination": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/:path*"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/tile/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=604800, s-maxage=31536000"
+        }
+      ]
+    }
+  ]
+}
