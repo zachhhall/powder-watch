@@ -1,8 +1,7 @@
 {
+  "framework": null,
   "functions": {
-    "api/snow.py": {
-      "maxDuration": 30
-    }
+    "api/snow.py": { "maxDuration": 30 }
   },
   "rewrites": [
     {
@@ -14,10 +13,7 @@
     {
       "source": "/tile/(.*)",
       "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=604800, s-maxage=31536000"
-        }
+        { "key": "Cache-Control", "value": "public, max-age=604800, s-maxage=31536000" }
       ]
     }
   ]
