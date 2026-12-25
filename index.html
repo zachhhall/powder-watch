@@ -57,6 +57,23 @@ aside{background:var(--bg2);border-left:1px solid var(--line);overflow-y:auto;pa
 .tile.fc .num{color:var(--pow)}
 .now{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mute);margin:12px 0 4px}
 .now b{color:var(--ink);font-weight:600}
+.hours{margin:0 0 14px;background:var(--bg3);border:1px solid var(--line);border-radius:14px;padding:12px 14px;border-left:6px solid var(--hc,#8a9bb0)}
+.hours .hh{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px}
+.hours .pill{display:inline-flex;align-items:center;gap:7px;font:700 18px/1.1 Outfit,sans-serif;color:var(--hc,#fff)}
+.hours .pill i{width:10px;height:10px;border-radius:50%;background:var(--hc)}
+.hours .hs{font-size:13px;color:var(--ink)}
+.hours .hr{font-size:13px;color:var(--mute);margin-top:6px}
+.hours .hr b{color:var(--ink);font-weight:600}
+.hours details{margin-top:8px;font-size:12px;color:var(--mute)}
+.hours summary{cursor:pointer;min-height:28px;display:flex;align-items:center}
+.lifts{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.lifts span{display:inline-flex;align-items:center;gap:5px;background:var(--bg);border-radius:999px;padding:3px 9px;color:var(--ink)}
+.lifts i{width:7px;height:7px;border-radius:50%}
+.hours .src{font-size:11px;color:var(--mute);margin-top:8px}
+.hours .src a{color:var(--ice)}
+.lb b .st{font:600 11px Inter,sans-serif;margin-left:6px}
+#openOnly{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:6px 12px;min-height:36px;font-size:13px;color:var(--mute);margin-left:auto}
+#openOnly[aria-pressed=true]{background:#5ee39a;border-color:#5ee39a;color:#05230f;font-weight:600}
 .feel{margin:14px 0 2px;background:var(--bg3);border:1px solid var(--line);border-radius:14px;padding:14px 14px 12px;border-left:6px solid var(--fc,#cfd8e3)}
 .feel .fh{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
 .feel .fh b{font:700 22px/1.1 Outfit,sans-serif;color:var(--fc,#fff)}
@@ -129,6 +146,7 @@ h3{font-size:16px;font-weight:600;margin:20px 0 8px}
   <section aria-live="polite">
     <h2 id="dName">—</h2>
     <div class="sub" id="dSub"></div>
+    <div class="hours" id="hours"></div>
     <div class="grid">
       <div class="tile"><div class="k">Season total</div><div class="num" id="v_season">—</div></div>
       <div class="tile"><div class="k">Last 7 days</div><div class="num" id="v_d7">—</div></div>
@@ -147,6 +165,7 @@ h3{font-size:16px;font-weight:600;margin:20px 0 8px}
   <section>
     <h3>Compare all 14 resorts</h3>
     <div class="chips" id="metricChips"></div>
+    <div style="display:flex;margin:-4px 0 8px"><button id="openOnly" aria-pressed="false">Open now only</button></div>
     <div id="list"></div>
   </section>
   <p class="note">Snow numbers are fetched live from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> weather models at the elevation you pick, every 5 minutes. They're model estimates, not the resorts' own measured reports. Season total counts from October 1. Terrain: real elevation data from AWS Terrain Tiles, with a slight vertical exaggeration.</p>
@@ -173,6 +192,71 @@ const CHIPS=[['feel','Feels like'],...METRICS];
 const CCOL={deep:'#5fd0ff',powder:'#8fdcff',wind:'#b3bfff',light:'#d5e8f7',dust:'#e3d6a8',packed:'#cfd8e3',firm:'#ffc46b',icy:'#ff8a7a',spring:'#9fe08f',wet:'#7fa7cc'};
 const WX={0:'Clear',1:'Mostly clear',2:'Partly cloudy',3:'Overcast',45:'Fog',48:'Freezing fog',51:'Light drizzle',53:'Drizzle',55:'Heavy drizzle',56:'Freezing drizzle',57:'Freezing drizzle',61:'Light rain',63:'Rain',65:'Heavy rain',66:'Freezing rain',67:'Freezing rain',71:'Light snow',73:'Snow',75:'Heavy snow',77:'Snow grains',80:'Rain showers',81:'Rain showers',82:'Heavy showers',85:'Snow showers',86:'Heavy snow showers',95:'Thunderstorm',96:'Thunderstorm, hail',99:'Thunderstorm, hail'};
 const POLL_MS=5*60*1000;
+const STATUS_MS=2*60*1000;
+// Posted 2026-27 hours (hours as decimal, 24 h clock, resort local time). Days: 0=Sun … 6=Sat.
+// proj: opening date is projected. approx: hours not confirmed for this season. Always check the resort before driving.
+const UT='America/Denver',WA='America/Los_Angeles';
+const SCHED={
+  alta:{tz:UT,open:'2026-11-25',close:'2027-04-25',day:[9.25,16.5],note:'Collins 9:15–4:30; Sugarloaf & Wildcat close 4:00, Supreme 3:30',src:'https://www.alta.com/about'},
+  snowbird:{tz:UT,open:'2026-11-25',day:[9,16],note:'Aerial Tram runs 9:00–3:45',src:'https://www.snowbird.com/'},
+  brighton:{tz:UT,open:'2026-11-24',day:[9,16],night:{from:'2026-12-11',days:[0,1,3,4,5,6],h:[16,21],skip:['2026-12-24','2026-12-25','2026-12-31']},note:'Night riding Wed–Mon, none on Tuesdays, Christmas Eve, Christmas Day or New Year’s Eve',src:'https://brightonresort.com/mountain/night-skiing'},
+  solitude:{tz:UT,open:'2026-11-19',day:[9,16],src:'https://solitudemountain.com/mountain-and-village/mountain-information/hours-of-operation'},
+  parkcity:{tz:UT,open:'2026-11-25',close:'2027-04-19',day:[9,16],src:'https://www.parkcitymountain.com/explore-the-resort/about-the-resort/hours-of-operation.aspx'},
+  deervalley:{tz:UT,open:'2026-12-05',close:'2027-04-11',closeProj:true,day:[9,16.25],note:'Base lifts 9:00–4:15',src:'https://www.deervalley.com/explore-the-mountain/hours-of-operation'},
+  snowbasin:{tz:UT,open:'2026-11-27',day:[9,16],note:'Some upper lifts close at 3:30',src:'https://www.snowbasin.com/'},
+  powmow:{tz:UT,open:'2026-12-11',close:'2027-04-11',closeProj:true,day:[9,16],note:'Night skiing at Sundown 4–9 PM on select nights (not shown: nights not confirmed)',src:'https://powdermountain.com/'},
+  sundance:{tz:UT,open:'2026-12-04',day:[9,16.5],approx:true,night:{from:'2026-12-14',days:[1,3,5,6],h:[16.5,21]},note:'Night skiing Mon, Wed, Fri & Sat. Day hours approximate',src:'https://www.sundanceresort.com/'},
+  snoqualmie:{tz:WA,open:'2026-12-20',close:'2027-04-11',closeProj:true,day:[9,16],changes:[{from:'2026-12-28',day:[9,17]}],note:'Summit West hours. Open until 5 PM from Dec 28; night skiing hasn’t started yet',src:'https://summitatsnoqualmie.com/hours'},
+  alpental:{tz:WA,open:'2026-12-26',openProj:true,close:'2027-04-11',closeProj:true,day:[9,16],approx:true,note:'Opening date projected. Night skiing (Thu–Sat to 9 PM) starts once coverage allows',src:'https://summitatsnoqualmie.com/hours'},
+  baker:{tz:WA,open:'2026-12-19',close:'2027-04-18',closeProj:true,day:[9,15.5],src:'https://www.mtbaker.us/the-mountain/operations-hours'},
+  crystal:{tz:WA,open:'2026-11-28',close:'2027-05-02',closeProj:true,day:[9,16],wk:[8.5,16],night:{from:'2026-12-26',to:'2027-03-15',days:[0,4,5,6],h:[16,20]},approx:true,note:'Weekends from 8:30. Night skiing Thu–Sun to 8 PM based on last season',src:'https://www.crystalmountainresort.com/about/hours'},
+  stevens:{tz:WA,open:'2026-12-04',day:[9,16],night:{from:'2026-12-16',to:'2027-03-15',days:[0,3,4,5,6],h:[15,22]},approx:true,note:'Night skiing Wed–Sun until 10 PM during the core season',src:'https://www.stevenspass.com/explore-the-resort/about-the-resort/hours-of-operation.aspx'},
+};
+const HCOL={open:'#5ee39a',hold:'#ffc46b',sched:'#9fd8ff',closed:'#8a9bb0'};
+const HSHORT={open:'Open',hold:'On hold',sched:'Scheduled',closed:'Closed'};
+const LCOL={open:'#5ee39a',hold:'#ffc46b',scheduled:'#9fd8ff',closed:'#5b6b80'};
+let LIVE={},liveAt=null;
+function tzNow(tz){const p={};for(const x of new Intl.DateTimeFormat('en-US',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()))p[x.type]=x.value;
+  return {ymd:`${p.year}-${p.month}-${p.day}`,h:(+p.hour%24)+(+p.minute)/60}}
+const addDays=(ymd,n)=>{const d=new Date(ymd+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
+const dow=ymd=>new Date(ymd+'T12:00:00Z').getUTCDay();
+const fmtH=h=>{const H=Math.floor(h+1e-6),M=Math.round((h-H)*60),ap=H>=12&&H<24?'PM':'AM',h12=((H+11)%12)+1;return M?`${h12}:${String(M).padStart(2,'0')} ${ap}`:`${h12} ${ap}`};
+const fmtD=ymd=>new Date(ymd+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'});
+function windows(s,ymd){
+  if(ymd<s.open||(s.close&&ymd>s.close))return [];
+  const dw=dow(ymd);let day=s.wk&&(dw===0||dw===6)?s.wk:s.day;
+  for(const c of s.changes||[])if(ymd>=c.from)day=c.day;
+  const w=[{a:day[0],b:day[1],night:false}],n=s.night;
+  if(n&&ymd>=(n.from||s.open)&&(!n.to||ymd<=n.to)&&n.days.includes(dw)&&!(n.skip||[]).includes(ymd))w.push({a:n.h[0],b:n.h[1],night:true});
+  w.sort((x,y)=>x.a-y.a);const m=[];
+  for(const x of w){const L=m[m.length-1];if(L&&x.a<=L.b+.01){L.b=Math.max(L.b,x.b);L.night=L.night||x.night}else m.push({...x})}
+  return m;
+}
+const dayName=(i,d)=>i===0?'today':i===1?'tomorrow':i<7?new Date(d+'T12:00:00Z').toLocaleDateString('en-US',{weekday:'long',timeZone:'UTC'}):fmtD(d);
+function hoursText(s,ymd){const w=windows(s,ymd);if(!w.length)return 'Closed';
+  return w.map(x=>`${fmtH(x.a)} – ${fmtH(x.b)}`).join(', ')+(s.night&&w.some(x=>x.night)?' (incl. night skiing)':'');}
+function resortStatus(id){
+  const s=SCHED[id];if(!s)return null;const {ymd,h}=tzNow(s.tz);
+  const cur=windows(s,ymd).find(w=>h>=w.a&&h<w.b);
+  let next=null;for(let i=0;i<60&&!next;i++){const d=addDays(ymd,i);for(const w of windows(s,d))if(i>0||w.a>h){next={d,i,w};break}}
+  const nx=next?`Opens ${dayName(next.i,next.d)} at ${fmtH(next.w.a)}${next.d===s.open&&s.openProj?' (projected)':''}`:(s.close&&ymd>s.close?'Closed for the season':'No upcoming hours posted');
+  const until=cur?` · until ${fmtH(cur.b)}`:'';
+  const L=LIVE[id],live=!!(L&&L.total);
+  // trust a live "open"/"hold" only within an hour of posted hours (guards against a stale lift report)
+  const tw=windows(s,ymd),near=tw.some(w=>h>=w.a-1&&h<w.b+1);
+  let r;
+  if(live&&L.open>0&&near)r={cls:'open',label:'Open now',sub:`${L.open} of ${L.total} lifts running${until}`};
+  else if(live&&L.hold>0&&near)r={cls:'hold',label:'Lifts on hold',sub:`${L.hold} lift${L.hold>1?'s':''} on hold (weather or avalanche work)${until}`};
+  else if(live&&cur)r={cls:'closed',label:'Not running',sub:'Inside posted hours, but no lifts are turning right now'};
+  else if(live&&L.scheduled>0&&next&&next.i===0)r={cls:'sched',label:'Opening soon',sub:`${L.scheduled} lift${L.scheduled>1?'s':''} scheduled · ${nx}`};
+  else if(!live&&cur)r={cls:'sched',label:'Scheduled open',sub:`Posted hours${until} · no live lift feed for this resort`};
+  else r={cls:'closed',label:'Closed',sub:nx};
+  return {...r,s,ymd,h,cur,next,nx,live,L,today:hoursText(s,ymd),tomorrow:hoursText(s,addDays(ymd,1))};
+}
+async function loadStatus(){
+  try{const r=await fetch('/api/status',{cache:'no-store'});const js=await r.json();if(r.ok&&js.resorts){LIVE=js.resorts;liveAt=new Date(js.fetched)}}catch(e){}
+  renderAll();
+}
 
 let S={region:'ut',elev:'mid',sel:'alta',metric:'n7',data:{},fetched:null,next:0,err:null,errors:[]};
 try{const s=JSON.parse(localStorage.getItem('pw3d2')||'{}');for(const k of['region','elev','sel','metric'])if(s[k])S[k]=s[k]}catch(e){}
@@ -422,12 +506,13 @@ async function setRegion(rk,fly=true){
 const labelsEl=$('labels'),LB={},LM={};
 function buildLabels(rk){
   for(const r of RES.filter(x=>x.r===rk)){const el=document.createElement('div');el.className='lb';el.style.display='none';
-    el.innerHTML='<b></b><span></span><i class="stem"></i>';el.querySelector('b').textContent=r.n;
+    el.innerHTML='<b><span class="nmx"></span><span class="st"></span></b><span></span><i class="stem"></i>';el.querySelector('.nmx').textContent=r.n;
     el.addEventListener('click',()=>select(r.id,true));labelsEl.appendChild(el);LB[r.id]={el,r,w:0,h:0};}
   LM[rk]=geo[rk].marks.map(m=>{const el=document.createElement('div');el.className='lm';el.textContent=m.name;el.style.display='none';labelsEl.appendChild(el);return{el,p:m.p,m}});
 }
-function updateLabelText(){for(const id in LB){const d=S.data[id];
-  LB[id].el.querySelector('span').innerHTML=d?`24h <em>${esc(fmt(d.d1))}</em> · next 3d <em class="f">${esc(fmt(d.n3))}</em><small><i style="background:${CCOL[d.cls]||'#ccc'}"></i>${esc(d.label)} · feels ${esc(fmt(d.feel))}</small>`:'loading…';
+function updateLabelText(){for(const id in LB){const d=S.data[id],hs=resortStatus(id),stEl=LB[id].el.querySelector('.st');
+  if(hs){stEl.textContent='● '+HSHORT[hs.cls];stEl.style.color=HCOL[hs.cls]}
+  LB[id].el.querySelector(':scope > span').innerHTML=d?`24h <em>${esc(fmt(d.d1))}</em> · next 3d <em class="f">${esc(fmt(d.n3))}</em><small><i style="background:${CCOL[d.cls]||'#ccc'}"></i>${esc(d.label)} · feels ${esc(fmt(d.feel))}</small>`:'loading…';
   LB[id].el.classList.toggle('sel',id===S.sel);LB[id].w=LB[id].el.offsetWidth;LB[id].h=LB[id].el.offsetHeight;}}
 const tmp=new THREE.Vector3();
 function placeLabels(){
@@ -504,8 +589,22 @@ setInterval(()=>{if(busy)return;if(S.err){$('statusText').textContent='Offline �
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.next&&Date.now()>S.next)loadData()});
 
 // ---------- panels ----------
+function renderHours(){
+  const r=byId(S.sel),st=resortStatus(r.id),el=$('hours');if(!st){el.style.display='none';return}
+  el.style.display='';el.style.setProperty('--hc',HCOL[st.cls]);
+  const lifts=st.live?Object.entries(st.L.lifts).sort((a,b)=>['open','hold','scheduled','closed'].indexOf(a[1])-['open','hold','scheduled','closed'].indexOf(b[1])):[];
+  const local=new Date().toLocaleTimeString('en-US',{timeZone:st.s.tz,hour:'numeric',minute:'2-digit',timeZoneName:'short'});
+  el.innerHTML=`<div class="hh"><span class="pill"><i></i>${esc(st.label)}</span><span class="hs">${esc(st.sub)}</span></div>
+    <div class="hr">Today: <b>${esc(st.today)}</b> · Tomorrow: <b>${esc(st.tomorrow)}</b></div>
+    ${st.cls!=='open'&&st.cls!=='hold'&&st.next?`<div class="hr">Next: <b>${esc(st.nx)}</b></div>`:''}
+    ${st.s.note?`<div class="hr">${esc(st.s.note)}</div>`:''}
+    <div class="hr">Season: ${esc(fmtD(st.s.open))}${st.s.openProj?' (projected)':''} – ${st.s.close?esc(fmtD(st.s.close))+(st.s.closeProj?' (projected)':''):'closing date TBD'} · It's ${esc(local)} there</div>
+    ${lifts.length?`<details><summary>Lift by lift (${st.L.open} open, ${st.L.hold} on hold, ${st.L.closed+st.L.scheduled} closed or scheduled)</summary><div class="lifts">${lifts.map(([n,v])=>`<span><i style="background:${LCOL[v]||'#5b6b80'}"></i>${esc(n)}</span>`).join('')}</div></details>`:''}
+    <div class="src">${st.live?`Live lift status from <a href="https://liftie.info/resort/${esc(({deervalley:'deer-valley',crystal:'crystal-mountain'})[r.id]||r.id)}" target="_blank" rel="noopener">Liftie</a>${liveAt?', checked '+esc(liveAt.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})):''}. `:'No live lift feed for this resort: status comes from posted hours. '}Hours are the resort's posted schedule${st.s.approx?', some details approximate':''}. Weather can change them, so <a href="${esc(st.s.src)}" target="_blank" rel="noopener">check the resort</a> before driving.</div>`;
+}
 function renderDetail(){
   const r=byId(S.sel),d=S.data[r.id];
+  renderHours();
   $('dName').textContent=r.n;
   $('dSub').textContent=`${r.r==='ut'?'Wasatch, Utah':'Cascades, Washington'} · base ${r.b.toLocaleString()} ft · summit ${r.s.toLocaleString()} ft · showing ${({base:'base',mid:'mid-mountain',summit:'summit'})[S.elev]} (${elevFt(r).toLocaleString()} ft)`;
   for(const [k] of METRICS)$('v_'+k).textContent=d?fmt(d[k]):'—';
@@ -525,9 +624,11 @@ function renderDetail(){
   $('chart').innerHTML=days.map(x=>{const h=x.v/mx*100;return `<div class="c${x.f?' f':''}${x.t?' t':''}" title="${esc(x.d)}: ${esc(fmt(x.v))}"><div class="bar" style="height:${h}%"></div>${x.v>=.5?`<span class="v" style="bottom:calc(${h}% + 2px)">${Math.round(x.v)}</span>`:''}</div>`}).join('');
   $('days').innerHTML=days.map(x=>`<span class="${x.t?'t':''}">${new Date(x.d+'T12:00:00').toLocaleDateString([],{weekday:'narrow'})}</span>`).join('');
 }
+let openOnly=false;
 function renderList(){
-  const fc=S.metric[0]==='n',rows=RES.map(r=>({r,v:S.data[r.id]?.[S.metric]})).sort((a,b)=>(b.v??-1)-(a.v??-1)),mx=Math.max(1,...rows.map(x=>x.v||0));
-  $('list').innerHTML=rows.map(({r,v})=>`<button class="row${r.id===S.sel?' sel':''}" data-id="${r.id}"><span class="nm">${esc(r.n)}<small>${r.r==='ut'?'Utah':'Washington'}${S.data[r.id]?' · '+esc(S.data[r.id].label):''}</small></span><span class="tr"><span class="fl${fc?' f':''}" style="width:${v?v/mx*100:0}%"></span></span><span class="vv">${esc(fmt(v))}</span></button>`).join('');
+  const fc=S.metric[0]==='n',rows=RES.map(r=>({r,v:S.data[r.id]?.[S.metric],hs:resortStatus(r.id)})).filter(x=>!openOnly||(x.hs&&(x.hs.cls==='open'||x.hs.cls==='sched'))).sort((a,b)=>(b.v??-1)-(a.v??-1)),mx=Math.max(1,...rows.map(x=>x.v||0));
+  if(!rows.length){$('list').innerHTML='<p class="note" style="margin:6px">No resorts are open right now. Turn off the filter to see the next openings.</p>';return}
+  $('list').innerHTML=rows.map(({r,v,hs})=>`<button class="row${r.id===S.sel?' sel':''}" data-id="${r.id}"><span class="nm">${esc(r.n)}<small>${hs?`<span style="color:${HCOL[hs.cls]}">● ${esc(HSHORT[hs.cls])}</span> · `:''}${r.r==='ut'?'Utah':'Washington'}${S.data[r.id]?' · '+esc(S.data[r.id].label):''}</small></span><span class="tr"><span class="fl${fc?' f':''}" style="width:${v?v/mx*100:0}%"></span></span><span class="vv">${esc(fmt(v))}</span></button>`).join('');
 }
 function refreshVisuals(){for(const rk in geo){const G=geo[rk];for(const id in G.pins)G.pins[id].head.material.color.copy(pinColor(S.data[id]?.n7));setSnowIntensity(rk)}updateLabelText();}
 function renderAll(){renderDetail();renderList();refreshVisuals()}
@@ -554,7 +655,9 @@ document.querySelectorAll('#elevSeg button').forEach(b=>b.setAttribute('aria-pre
 renderAll();camera.position.set(10,60,110);
 setRegion(S.region).then(()=>overview(S.region,true));
 setTimeout(()=>ensureRegion(S.region==='ut'?'wa':'ut').catch(()=>{}),4000);
-loadData();requestAnimationFrame(loop);
+$('openOnly').addEventListener('click',e=>{openOnly=!openOnly;e.currentTarget.setAttribute('aria-pressed',openOnly);renderList()});
+loadData();loadStatus();setInterval(loadStatus,STATUS_MS);setInterval(()=>{renderHours();renderList();updateLabelText()},60*1000);
+requestAnimationFrame(loop);
 }
 </script>
 </body>
